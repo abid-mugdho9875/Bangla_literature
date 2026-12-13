@@ -1,0 +1,9 @@
+{
+  "name": "বাংলা সাহিত্য: বাংলাদেশ ব্যাংক প্রস্তুতি",
+  "short_name": "বাংলা সাহিত্য",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f6b4f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
