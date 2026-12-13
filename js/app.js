@@ -22,6 +22,20 @@
 
   let chapters = [];
   let revision = [];
+  let mnemonics = [];
+
+  // Literature track of the 30-day plan (from the 3-year question analysis PDF).
+  const PLAN = [
+    'চর্যাপদ', 'চর্যাপদ + অন্ধকার যুগ, খনার বচন', 'শ্রীকৃষ্ণকীর্তন', 'বৈষ্ণব পদাবলি (বিদ্যাপতি, চণ্ডীদাস)',
+    'মঙ্গলকাব্য (মনসা, চণ্ডী, অন্নদা)', 'অনুবাদ ও রোমান্টিক প্রণয়োপাখ্যান', 'রিভিশন: সপ্তাহ ১', 'মধুসূদন',
+    'বঙ্কিমচন্দ্র, প্রথম উপন্যাস', 'রবীন্দ্রনাথ: কাব্য', 'রবীন্দ্রনাথ: ছোটগল্প ও চরিত্র', 'রবীন্দ্রনাথ: উপন্যাস ও নাটক',
+    'নজরুল (পত্রিকা, কাব্য)', 'রিভিশন: সপ্তাহ ২', 'শরৎচন্দ্র (চরিত্র)', 'প্রমথ চৌধুরী, রাজশেখর বসু, রম্যরচনা',
+    'জীবনানন্দ + পঞ্চপাণ্ডব', 'জসীমউদ্‌দীন, ফররুখ, শামসুর রাহমান', 'সৈয়দ ওয়ালীউল্লাহ, শওকত ওসমান',
+    'মুক্তিযুদ্ধ ও ভাষা আন্দোলন সাহিত্য', 'রিভিশন: সপ্তাহ ৩', 'আখতারুজ্জামান ইলিয়াস, হাসান আজিজুল হক',
+    'শহীদুল জহির, হুমায়ূন আহমেদ, সেলিনা হোসেন', 'আধুনিক কবি (নির্মলেন্দু গুণ, আবদুল মান্নান সৈয়দ, আল মাহমুদ)',
+    'সাময়িকপত্র', 'ছদ্মনাম + "প্রথম" তথ্য', 'পূর্ণ রিভিশন', 'পূর্ণ মক টেস্ট', 'দুর্বল অংশের রিভিশন', 'চূড়ান্ত রিভিশন',
+  ];
+  const DAILY_N = 20;
   const app = document.getElementById('app');
 
   // ---------- helpers ----------
@@ -43,6 +57,7 @@
     const parts = [c.title, c.writer, c.summary, ...(c.notes || []), ...(c.facts || [])];
     (c.works || []).forEach(w => parts.push(w.type, ...(w.items || [])));
     (c.questions || []).forEach(q => parts.push(q.q, ...(q.options || [])));
+    mnemonics.filter(m => m.chapter === c.id).forEach(m => parts.push(m.title, m.trick, m.how, ...(m.list || [])));
     return parts.filter(Boolean);
   }
   function setNav(name) {
@@ -152,6 +167,8 @@
       ${(c.works || []).length ? `<h2>রচনাবলি</h2><div class="works">${c.works.map(w =>
         `<div class="work"><div class="wt">${esc(w.type)}</div>${(w.items || []).map(rich).join(', ')}</div>`).join('')}</div>` : ''}
       ${(c.facts || []).length ? `<h2>পরীক্ষার তথ্য</h2><div class="box"><ul class="facts">${c.facts.map(f => `<li>${rich(f)}</li>`).join('')}</ul></div>` : ''}
+      ${mnemonics.filter(m => m.chapter === c.id).map(mnemonicEl).join('')
+        ? `<h2>মনে রাখার কৌশল</h2>${mnemonics.filter(m => m.chapter === c.id).map(mnemonicEl).join('')}` : ''}
       ${qs.length ? `<h2>অনুশীলন (${bn(qs.length)})</h2><div id="qs"></div>
         <div class="row"><a class="btn ghost" href="#/quiz/${encodeURIComponent(c.id)}">এই অধ্যায়ের কুইজ</a></div>` : ''}
       <div class="row"><button class="btn" id="mark">${isRead(c.id) ? '✓ পড়া হয়েছে' : 'পড়া শেষ চিহ্নিত করুন'}</button></div>
@@ -284,6 +301,151 @@
     window.scrollTo(0, 0);
   }
 
+  // ---------- mnemonics ----------
+  function mnemonicEl(m) {
+    return `<div class="box trick">
+      <div class="wt">${esc(m.title)}</div>
+      <div class="big">${rich(m.trick)}</div>
+      ${m.how ? `<p class="how">${rich(m.how)}</p>` : ''}
+      <details><summary>তালিকা দেখুন (আগে নিজে মনে করার চেষ্টা করুন)</summary>
+        <ul class="facts">${(m.list || []).map(x => `<li>${rich(x)}</li>`).join('')}</ul></details>
+    </div>`;
+  }
+
+  function renderTricks() {
+    setNav('tricks');
+    app.innerHTML = `<h1>মনে রাখার কৌশল</h1>
+      <p class="muted">কঠিন তালিকা মনে রাখার ছোট ছোট বাক্য। আগে কৌশলটি পড়ুন, তারপর তালিকা না দেখে বলার চেষ্টা করুন।</p>
+      ${chapters.filter(c => mnemonics.some(m => m.chapter === c.id)).map(c =>
+        `<h2><a href="#/c/${encodeURIComponent(c.id)}" style="color:inherit;text-decoration:none">${esc(c.title)}</a></h2>
+         ${mnemonics.filter(m => m.chapter === c.id).map(mnemonicEl).join('')}`).join('')}
+      ${mnemonics.filter(m => !byId(m.chapter)).map(mnemonicEl).join('')}`;
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- daily revision ----------
+  // Seeded RNG so a day's set stays the same when reopened.
+  function rng(seed) {
+    let t = seed >>> 0;
+    return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  }
+  function seededShuffle(a, rand) {
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  // Quick-fact MCQs built from "X: Y" lines of the ছদ্মনাম / উপাধি / প্রথম revision lists.
+  function factQuestions() {
+    const out = [];
+    revision.filter(s => /ছদ্মনাম|উপাধি|প্রথম/.test(s.title) && !/অধ্যায়ভিত্তিক|বিবি/.test(s.title)).forEach(sec => {
+      const pairs = (sec.items || []).map(it => {
+        const i = it.indexOf(':'); return i > 0 ? [it.slice(0, i).trim(), it.slice(i + 1).trim()] : null;
+      }).filter(Boolean);
+      pairs.forEach(([k, v], n) => {
+        const others = [...new Set(pairs.filter(p => p[1] !== v).map(p => p[1]))];
+        if (others.length < 3) return;
+        const r = rng(n * 7919 + k.length);
+        const opts = seededShuffle([v, ...seededShuffle(others, r).slice(0, 3)], r);
+        out.push({ key: 'f:' + k, q: k + (sec.title === 'ছদ্মনাম' ? ' কার ছদ্মনাম?' : sec.title === 'উপাধি' ? ' কার উপাধি?' : ': কোনটি?'),
+          options: opts, answer: opts.indexOf(v), source: sec.title });
+      });
+    });
+    return out;
+  }
+  function allQuestions() {
+    return chapters.flatMap(c => (c.questions || []).map((q, i) => ({ ...q, key: c.id + '#' + i, chapter: c.title, day: c.day || 0 })));
+  }
+  function planStart() { return store.get('planStart', null); }
+  function todayNum() {
+    const s = planStart(); if (!s) return null;
+    const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(s).setHours(0, 0, 0, 0)) / 86400000) + 1;
+    return Math.min(30, Math.max(1, d));
+  }
+  function dailySet(day, seed) {
+    const all = allQuestions();
+    const wrong = store.get('wrong', []);
+    const rand = rng(day * 1000 + (seed || 0));
+    const today = all.filter(q => q.day === day);
+    // Review days and the final days, or days without their own chapter, draw from everything read so far.
+    const covered = all.filter(q => q.day && q.day < day);
+    const picked = [], seen = new Set();
+    const take = (list, n) => { for (const q of list) { if (picked.length >= DAILY_N || n <= 0) break; if (!seen.has(q.key)) { seen.add(q.key); picked.push(q); n--; } } };
+    take(seededShuffle(today, rand), 10);
+    take(seededShuffle(all.filter(q => wrong.includes(q.key) && q.day <= day), rand), 5);
+    take(seededShuffle(covered, rand), DAILY_N);
+    if (day >= 26) take(seededShuffle(all, rand), DAILY_N);
+    take(seededShuffle(factQuestions(), rand), DAILY_N);
+    take(seededShuffle(all, rand), DAILY_N);
+    return seededShuffle(picked.slice(0, DAILY_N), rand);
+  }
+
+  function renderDailyHome() {
+    setNav('daily');
+    const t = todayNum();
+    const results = store.get('daily', {});
+    if (!t) {
+      app.innerHTML = `<h1>প্রতিদিনের রিভিশন</h1>
+        <p>৩০ দিনের পরিকল্পনা ধরে প্রতিদিন ${bn(DAILY_N)}টি ছোট প্রশ্ন: সেদিনের বিষয়, আগের দিনগুলোর রিভিশন, আর আগে ভুল করা প্রশ্ন।</p>
+        <div class="row"><button class="btn" id="go">আজ থেকে দিন ১ শুরু করুন</button></div>
+        <p class="muted">অথবা নিচে যেকোনো দিন বেছে নিন।</p><div id="days"></div>`;
+      document.getElementById('go').onclick = () => { store.set('planStart', new Date().toISOString().slice(0, 10)); renderDailyHome(); };
+    } else {
+      app.innerHTML = `<h1>প্রতিদিনের রিভিশন</h1>
+        <div class="box"><div class="wt">আজ দিন ${bn(t)}</div><div class="big">${esc(PLAN[t - 1])}</div>
+        <div class="row"><a class="btn" href="#/daily/${t}">আজকের ${bn(DAILY_N)}টি প্রশ্ন</a>
+        ${chapters.filter(c => c.day === t).map(c => `<a class="btn ghost" href="#/c/${encodeURIComponent(c.id)}">অধ্যায় পড়ুন</a>`).join('')}</div></div>
+        <div id="days"></div>
+        <div class="row"><button class="chip" id="reset">পরিকল্পনা আবার শুরু করুন</button></div>`;
+      document.getElementById('reset').onclick = () => { store.set('planStart', null); renderDailyHome(); };
+    }
+    document.getElementById('days').innerHTML = `<h2>৩০ দিন</h2><div class="days">${PLAN.map((p, i) => {
+      const d = i + 1, r = results[d];
+      return `<a class="day ${d === t ? 'today' : ''} ${r ? 'done' : ''}" href="#/daily/${d}" title="${esc(p)}">
+        <b>${bn(d)}</b><span>${r ? bn(r.score) + '/' + bn(r.total) : esc(p.split(/[,(+:]/)[0].trim())}</span></a>`;
+    }).join('')}</div>`;
+    window.scrollTo(0, 0);
+  }
+
+  function runDaily(day, seed) {
+    setNav('daily');
+    const list = dailySet(day, seed);
+    let right = 0, wrongN = 0, answered = 0;
+    const wrongKeys = new Set(store.get('wrong', []));
+    app.innerHTML = `
+      <p class="muted"><a href="#/daily">প্রতিদিনের রিভিশন</a> · দিন ${bn(day)}</p>
+      <h1>${esc(PLAN[day - 1])}</h1>
+      <div class="row sticky"><b id="prog">০ / ${bn(list.length)}</b><span class="muted" id="sc"></span>
+        <button class="btn" id="finish" style="margin-left:auto">শেষ করুন</button></div>
+      <div id="qs"></div>`;
+    const box = document.getElementById('qs');
+    list.forEach((q, i) => box.appendChild(questionEl({ ...q, source: [q.chapter, q.source].filter(Boolean).join(' · ') }, i, ok => {
+      answered++; ok ? right++ : wrongN++;
+      if (!q.key.startsWith('f:')) { ok ? wrongKeys.delete(q.key) : wrongKeys.add(q.key); store.set('wrong', [...wrongKeys]); }
+      document.getElementById('prog').textContent = `${bn(answered)} / ${bn(list.length)}`;
+      document.getElementById('sc').textContent = `✓ ${bn(right)} · ✗ ${bn(wrongN)}`;
+      if (answered === list.length) finish();
+    })));
+    function finish() {
+      const score = right - wrongN * 0.25;
+      const res = store.get('daily', {});
+      res[day] = { score: Number(score.toFixed(2)), total: list.length };
+      store.set('daily', res);
+      const card = document.createElement('div');
+      card.className = 'box';
+      card.innerHTML = `<div class="score">${bn(String(res[day].score))} / ${bn(list.length)}</div>
+        <p>সঠিক ${bn(right)} · ভুল ${bn(wrongN)} · উত্তর দেননি ${bn(list.length - answered)}</p>
+        <p class="muted">ভুল প্রশ্নগুলো পরের দিনগুলোতে আবার আসবে।</p>
+        <div class="row">${day < 30 ? `<a class="btn" href="#/daily/${day + 1}">দিন ${bn(day + 1)}</a>` : ''}
+        <a class="btn ghost" href="#/daily/${day}/${Math.floor(Math.random() * 1e6)}">নতুন সেট</a>
+        <a class="btn ghost" href="#/daily">৩০ দিনের তালিকা</a></div>`;
+      box.after(card);
+      document.getElementById('finish').disabled = true;
+      card.scrollIntoView({ behavior: 'smooth' });
+    }
+    document.getElementById('finish').onclick = finish;
+    window.scrollTo(0, 0);
+  }
+
   // ---------- router ----------
   function route() {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
@@ -292,6 +454,11 @@
     if (page === 'c') return renderChapter(arg);
     if (page === 'quiz') return renderQuizSetup(arg || null);
     if (page === 'revision') return renderRevision();
+    if (page === 'tricks') return renderTricks();
+    if (page === 'daily') {
+      const [d, seed] = arg.split('/').map(Number);
+      return d >= 1 && d <= 30 ? runDaily(d, seed || 0) : renderDailyHome();
+    }
     if (page === 'search') return renderHome(arg);
     renderHome('');
   }
@@ -307,7 +474,8 @@
 
   // ---------- boot ----------
   const load = p => fetch(p, { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
-  Promise.all([load('content/chapters.json'), load('content/revision.json')]).then(([c, r]) => {
+  Promise.all([load('content/chapters.json'), load('content/revision.json'), load('content/mnemonics.json')]).then(([c, r, m]) => {
+    mnemonics = Array.isArray(m) ? m : [];
     chapters = Array.isArray(c) ? c : (c.chapters || []);
     revision = Array.isArray(r) ? r : (r.sections || []);
     window.addEventListener('hashchange', route);

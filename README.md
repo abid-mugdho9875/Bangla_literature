@@ -7,6 +7,8 @@ Bangladesh Bank preliminary exam. No build step: plain HTML, CSS and JavaScript.
 - **খোঁজ**: search across writers, books, characters, pen names and the revision lists.
 - **কুইজ**: pick chapters, timed MCQ practice with −0.25 negative marking.
 - **রিভিশন**: quick one-page lists (ছদ্মনাম, প্রথম, পত্রিকা …).
+- **আজকের পড়া**: daily revision that follows the 30-day plan. Each day gives 20 quick MCQs: up to 10 from that day's chapter, up to 5 you got wrong before, and the rest from earlier days (or ছদ্মনাম/উপাধি/প্রথম quick facts). Scores are kept per day.
+- **কৌশল**: মনে রাখার কৌশল, short memory sentences for hard lists; also shown on each chapter page.
 - Read progress, theme and best score are kept in the browser. Works offline after the first visit.
 
 ## Content
@@ -31,6 +33,8 @@ All text lives in two JSON files, so content can be updated without touching cod
 ```
 
 `content/revision.json`: `[{ "title": "ছদ্মনাম", "items": ["বীরবল: প্রমথ চৌধুরী"] }]`
+
+`content/mnemonics.json`: `[{ "id": "panchapandab", "chapter": "<chapter id>", "title": "…", "trick": "memory sentence", "how": "how it maps", "list": ["…"] }]`
 
 `**bold**` is the only formatting understood inside strings.
 
