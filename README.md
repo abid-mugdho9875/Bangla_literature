@@ -36,6 +36,8 @@ All text lives in two JSON files, so content can be updated without touching cod
 
 `content/mnemonics.json`: `[{ "id": "panchapandab", "chapter": "<chapter id>", "title": "…", "trick": "memory sentence", "how": "how it maps", "list": ["…"] }]`
 
+`content/bank-questions.json`: past literature MCQs from সমন্বিত সরকারি ব্যাংক (Sonali, Janata, Agrani, Rupali …) and বেসরকারি ব্যাংক exams. Same shape as a chapter question plus `"id"`, `"chapter": "<chapter id>"`, `"exam": "combined | private"` and `"ref"` (where it was found). They are added to their chapter at load time, so they appear on chapter pages, in the quiz (filter by exam) and in the daily set (up to 3 a day).
+
 `**bold**` is the only formatting understood inside strings.
 
 ## Run locally
