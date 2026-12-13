@@ -1,7 +1,7 @@
 // Offline cache: network first for content, cache fallback so the site reads offline.
-const CACHE = 'bangla-lit-v2';
+const CACHE = 'bangla-lit-v3';
 const CORE = ['./', 'index.html', 'css/style.css', 'js/app.js', 'content/chapters.json',
-  'content/revision.json', 'icon.svg', 'manifest.webmanifest'];
+  'content/revision.json', 'content/mnemonics.json', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
