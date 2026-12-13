@@ -1,3 +1,46 @@
-# Bangla_literature
+# বাংলা সাহিত্য: বাংলাদেশ ব্যাংক প্রস্তুতি
 
-Bangla literature reading site for Bangladesh Bank exam prep.
+A small, mobile-friendly static site for reading the literature part of Bangla for the
+Bangladesh Bank preliminary exam. No build step: plain HTML, CSS and JavaScript.
+
+- **অধ্যায়**: chapters grouped by era (প্রাচীন, মধ্যযুগ, আধুনিক, বাংলাদেশ, বিশেষ বিষয়), with notes, works, exam facts and practice MCQs.
+- **খোঁজ**: search across writers, books, characters, pen names and the revision lists.
+- **কুইজ**: pick chapters, timed MCQ practice with −0.25 negative marking.
+- **রিভিশন**: quick one-page lists (ছদ্মনাম, প্রথম, পত্রিকা …).
+- Read progress, theme and best score are kept in the browser. Works offline after the first visit.
+
+## Content
+
+All text lives in two JSON files, so content can be updated without touching code.
+
+`content/chapters.json`: an array, in reading order:
+
+```json
+{
+  "id": "rabindranath",
+  "era": "ancient | medieval | modern | bangladesh | topic",
+  "day": 11,
+  "title": "রবীন্দ্রনাথ ঠাকুর",
+  "writer": "optional",
+  "summary": "optional one line",
+  "notes": ["…"],
+  "works": [{ "type": "উপন্যাস", "items": ["গোরা"] }],
+  "facts": ["…"],
+  "questions": [{ "q": "…", "options": ["", "", "", ""], "answer": 1, "source": "BB AD 2026", "disputed": false, "explain": "optional" }]
+}
+```
+
+`content/revision.json`: `[{ "title": "ছদ্মনাম", "items": ["বীরবল: প্রমথ চৌধুরী"] }]`
+
+`**bold**` is the only formatting understood inside strings.
+
+## Run locally
+
+```sh
+python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+## Publish on GitHub Pages
+
+Settings → Pages → Source: *Deploy from a branch* → pick the branch and `/ (root)` → Save.
+The site appears at `https://<user>.github.io/Bangla_literature/`.
