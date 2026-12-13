@@ -23,6 +23,7 @@
   let chapters = [];
   let revision = [];
   let mnemonics = [];
+  let stories = [];
 
   // Literature track of the 30-day plan (from the 3-year question analysis PDF).
   const PLAN = [
@@ -58,6 +59,7 @@
     (c.works || []).forEach(w => parts.push(w.type, ...(w.items || [])));
     (c.questions || []).forEach(q => parts.push(q.q, ...(q.options || [])));
     mnemonics.filter(m => m.chapter === c.id).forEach(m => parts.push(m.title, m.trick, m.how, ...(m.list || [])));
+    stories.filter(t => t.chapter === c.id).forEach(t => parts.push(t.title, ...(t.story || [])));
     return parts.filter(Boolean);
   }
   function setNav(name) {
@@ -167,6 +169,8 @@
       ${(c.works || []).length ? `<h2>রচনাবলি</h2><div class="works">${c.works.map(w =>
         `<div class="work"><div class="wt">${esc(w.type)}</div>${(w.items || []).map(rich).join(', ')}</div>`).join('')}</div>` : ''}
       ${(c.facts || []).length ? `<h2>পরীক্ষার তথ্য</h2><div class="box"><ul class="facts">${c.facts.map(f => `<li>${rich(f)}</li>`).join('')}</ul></div>` : ''}
+      ${stories.filter(t => t.chapter === c.id).length
+        ? `<h2>গল্পে মনে রাখা</h2>${stories.filter(t => t.chapter === c.id).map(storyEl).join('')}` : ''}
       ${mnemonics.filter(m => m.chapter === c.id).map(mnemonicEl).join('')
         ? `<h2>মনে রাখার কৌশল</h2>${mnemonics.filter(m => m.chapter === c.id).map(mnemonicEl).join('')}` : ''}
       ${qs.length ? `<h2>অনুশীলন (${bn(qs.length)})</h2><div id="qs"></div>
@@ -323,6 +327,41 @@
     window.scrollTo(0, 0);
   }
 
+  // ---------- stories ----------
+  function storyEl(t) {
+    return `<div class="box story">
+      <div class="big">${esc(t.title)}</div>
+      ${(t.story || []).map(p => `<p>${rich(p)}</p>`).join('')}
+      ${(t.recall || []).length ? `<div class="recall"><div class="wt">গল্প থেকে মনে করুন</div>
+        ${t.recall.map(r => `<details><summary>${rich(r.q)}</summary><div class="ans">${rich(r.a)}</div></details>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  function renderStories(id) {
+    setNav('stories');
+    if (id) {
+      const t = stories.find(x => x.id === id);
+      if (!t) { app.innerHTML = '<p>গল্পটি পাওয়া যায়নি। <a href="#/stories">সব গল্প</a></p>'; return; }
+      const i = stories.indexOf(t), prev = stories[i - 1], next = stories[i + 1], c = byId(t.chapter);
+      app.innerHTML = `<p class="muted"><a href="#/stories">গল্পে মনে রাখা</a>${c ? ` · <a href="#/c/${encodeURIComponent(c.id)}">${esc(c.title)}</a>` : ''}</p>
+        ${storyEl(t)}
+        <div class="pager">
+          ${prev ? `<a class="card" href="#/stories/${encodeURIComponent(prev.id)}"><div class="s">← আগের গল্প</div><div class="t">${esc(prev.title)}</div></a>` : '<span></span>'}
+          ${next ? `<a class="card next" href="#/stories/${encodeURIComponent(next.id)}"><div class="s">পরের গল্প →</div><div class="t">${esc(next.title)}</div></a>` : '<span></span>'}
+        </div>`;
+      window.scrollTo(0, 0);
+      return;
+    }
+    app.innerHTML = `<h1>গল্পে মনে রাখা</h1>
+      <p class="muted">প্রতিটি অধ্যায়ের মূল তথ্য একটি ছোট গল্পে বোনা। গল্পটা মাথায় ছবি হয়ে থাকলে লেখক, বই, চরিত্র আর সাল নিজে থেকেই মনে পড়বে। পড়ার পর নিচের প্রশ্নগুলো দিয়ে নিজেকে যাচাই করুন।</p>
+      ${ERAS.map(([key, name]) => {
+        const items = stories.filter(t => (byId(t.chapter) || {}).era === key);
+        return items.length ? `<h2>${name}</h2><div class="grid">${items.map(t => `<a class="card" href="#/stories/${encodeURIComponent(t.id)}">
+          <div class="t">${esc(t.title)}</div><div class="s">${esc((byId(t.chapter) || {}).title || '')}</div></a>`).join('')}</div>` : '';
+      }).join('')}`;
+    window.scrollTo(0, 0);
+  }
+
   // ---------- daily revision ----------
   // Seeded RNG so a day's set stays the same when reopened.
   function rng(seed) {
@@ -455,6 +494,7 @@
     if (page === 'quiz') return renderQuizSetup(arg || null);
     if (page === 'revision') return renderRevision();
     if (page === 'tricks') return renderTricks();
+    if (page === 'stories') return renderStories(arg || null);
     if (page === 'daily') {
       const [d, seed] = arg.split('/').map(Number);
       return d >= 1 && d <= 30 ? runDaily(d, seed || 0) : renderDailyHome();
@@ -474,8 +514,9 @@
 
   // ---------- boot ----------
   const load = p => fetch(p, { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
-  Promise.all([load('content/chapters.json'), load('content/revision.json'), load('content/mnemonics.json')]).then(([c, r, m]) => {
+  Promise.all([load('content/chapters.json'), load('content/revision.json'), load('content/mnemonics.json'), load('content/stories.json')]).then(([c, r, m, st]) => {
     mnemonics = Array.isArray(m) ? m : [];
+    stories = Array.isArray(st) ? st : [];
     chapters = Array.isArray(c) ? c : (c.chapters || []);
     revision = Array.isArray(r) ? r : (r.sections || []);
     window.addEventListener('hashchange', route);
