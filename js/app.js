@@ -515,8 +515,217 @@
     });
   }
 
+  // ---------- highlighter ----------
+  // Select text with the mouse (or long-press on a phone) on a chapter, story, কৌশল or
+  // রিভিশন page and pick a colour. Highlights are kept in localStorage under 'hl', keyed by
+  // page, as character offsets into the page's readable text plus the text itself, so they
+  // can be found again even if the content around them changes a little.
+  const HL_COLORS = [['red', 'লাল'], ['yellow', 'হলুদ'], ['green', 'সবুজ'], ['blue', 'নীল']];
+  const HL_SKIP = 'button, input, textarea, select, a.card, .pager, .chips, .no-hl';
+  let hlKey = null, hlSel = null, hlActive = null, hlScrollTo = null;
+  const hlAll = () => store.get('hl', {});
+  const hlSave = all => store.set('hl', all);
+  const hlList = key => (hlAll()[key] || []);
+
+  function hlPageKey() {
+    const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+    const [page, ...rest] = h.split('/');
+    const arg = rest.join('/');
+    if (page === 'c' && byId(arg)) return 'c/' + arg;
+    if (page === 'stories' && arg && stories.some(t => t.id === arg)) return 'stories/' + arg;
+    if (page === 'revision' || page === 'tricks') return page;
+    return null;
+  }
+  function hlPageName(key) {
+    const [page, ...rest] = key.split('/');
+    const arg = rest.join('/');
+    if (page === 'c') return (byId(arg) || {}).title || arg;
+    if (page === 'stories') { const t = stories.find(x => x.id === arg); return t ? 'গল্প: ' + t.title : arg; }
+    return page === 'revision' ? 'দ্রুত রিভিশন' : 'মনে রাখার কৌশল';
+  }
+  function hlNodes() {
+    const out = [];
+    const w = document.createTreeWalker(app, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => n.parentElement.closest(HL_SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    for (let n; (n = w.nextNode());) out.push(n);
+    return out;
+  }
+  // Character offset of a DOM boundary point within the readable text.
+  function hlPos(node, off, nodes) {
+    const p = document.createRange();
+    p.setStart(node, off);
+    let acc = 0;
+    for (const t of nodes) {
+      if (t === node) return acc + off;
+      if (p.comparePoint(t, t.length) <= 0) acc += t.length; else break;
+    }
+    return acc;
+  }
+  function hlWrap(h) {
+    let acc = 0;
+    for (const t of hlNodes()) {
+      const a = acc, b = acc + t.length;
+      acc = b;
+      if (b <= h.start || a >= h.end || !t.data.trim()) continue;
+      const s = Math.max(0, h.start - a), e = Math.min(t.length, h.end - a);
+      if (e <= s) continue;
+      let node = t;
+      if (s > 0) node = node.splitText(s);
+      if (e - s < node.length) node.splitText(e - s);
+      const m = document.createElement('mark');
+      m.className = 'hl hl-' + h.color;
+      m.dataset.hl = h.id;
+      node.before(m);
+      m.appendChild(node);
+    }
+  }
+  function hlUnwrap(id) {
+    app.querySelectorAll(`mark.hl[data-hl="${id}"]`).forEach(m => m.replaceWith(...m.childNodes));
+    app.normalize();
+  }
+  function hlApplyPage() {
+    hlKey = hlPageKey();
+    if (!hlKey) return;
+    const list = hlList(hlKey);
+    if (!list.length && !Object.keys(hlAll()).length) {
+      const tip = document.createElement('p');
+      tip.className = 'tip no-hl';
+      tip.textContent = '🖍️ টিপস: যেকোনো লেখা মাউস দিয়ে টেনে (ফোনে আঙুল চেপে ধরে) সিলেক্ট করুন, তারপর লাল, হলুদ, সবুজ বা নীল রং বেছে দাগ দিন। দাগ দেওয়া লেখায় চাপ দিলে রং বদলানো বা মোছা যায়।';
+      app.prepend(tip);
+    }
+    if (!list.length) return;
+    const full = hlNodes().map(t => t.data).join('');
+    let moved = false;
+    list.forEach(h => {
+      if (full.slice(h.start, h.end) !== h.text) {
+        // Content changed: find the same text nearest to where it used to be.
+        let best = -1;
+        for (let i = full.indexOf(h.text); i >= 0; i = full.indexOf(h.text, i + 1)) {
+          if (best < 0 || Math.abs(i - h.start) < Math.abs(best - h.start)) best = i;
+        }
+        h.lost = best < 0;
+        if (best >= 0) { h.start = best; h.end = best + h.text.length; moved = true; }
+      } else h.lost = false;
+      if (!h.lost) hlWrap(h);
+    });
+    if (moved) { const all = hlAll(); all[hlKey] = list; hlSave(all); }
+    if (hlScrollTo) {
+      const m = app.querySelector(`mark.hl[data-hl="${hlScrollTo}"]`);
+      hlScrollTo = null;
+      if (m) m.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  const bar = document.createElement('div');
+  bar.className = 'hl-bar';
+  bar.hidden = true;
+  bar.innerHTML = HL_COLORS.map(([c, name]) => `<button class="hl-dot hl-${c}" data-color="${c}" title="${name}" aria-label="${name} দাগ"></button>`).join('') +
+    '<button class="hl-del" data-del="1" title="দাগ মুছুন" aria-label="দাগ মুছুন">🗑</button>';
+  document.body.appendChild(bar);
+  function hideBar() { bar.hidden = true; hlActive = null; }
+  function showBar(rect, canDelete) {
+    bar.querySelector('.hl-del').hidden = !canDelete;
+    bar.hidden = false;
+    const w = bar.offsetWidth;
+    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), document.documentElement.clientWidth - w - 8);
+    // Below the selection, so it does not cover the phone's own copy menu above it.
+    bar.style.left = (left + scrollX) + 'px';
+    bar.style.top = (rect.bottom + scrollY + 10) + 'px';
+  }
+  let selTimer = null;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(() => {
+      if (!hlKey) return;
+      const s = getSelection();
+      if (!s.rangeCount || s.isCollapsed) { if (!hlActive) bar.hidden = true; return; }
+      const r = s.getRangeAt(0);
+      if (!app.contains(r.commonAncestorContainer)) { bar.hidden = true; return; }
+      const nodes = hlNodes();
+      const full = nodes.map(t => t.data).join('');
+      let start = hlPos(r.startContainer, r.startOffset, nodes), end = hlPos(r.endContainer, r.endOffset, nodes);
+      while (start < end && /\s/.test(full[start])) start++;
+      while (end > start && /\s/.test(full[end - 1])) end--;
+      if (end <= start) { bar.hidden = true; return; }
+      hlSel = { start, end, text: full.slice(start, end) };
+      hlActive = null;
+      showBar(r.getBoundingClientRect(), false);
+    }, 120);
+  });
+  // Act on pointerdown so a tap on the bar works before the phone clears the selection.
+  ['mousedown', 'touchstart'].forEach(ev => bar.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+  bar.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button');
+    if (!b || !hlKey) return;
+    e.preventDefault();
+    const all = hlAll();
+    let list = all[hlKey] || [];
+    if (hlActive) {
+      const h = list.find(x => x.id === hlActive);
+      if (h && b.dataset.del) { list = list.filter(x => x !== h); hlUnwrap(h.id); }
+      else if (h) { h.color = b.dataset.color; app.querySelectorAll(`mark.hl[data-hl="${h.id}"]`).forEach(m => { m.className = 'hl hl-' + h.color; }); }
+    } else if (hlSel && b.dataset.color) {
+      // A new highlight replaces any it overlaps.
+      list.filter(x => x.start < hlSel.end && x.end > hlSel.start).forEach(x => hlUnwrap(x.id));
+      list = list.filter(x => !(x.start < hlSel.end && x.end > hlSel.start));
+      const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...hlSel, color: b.dataset.color, at: Date.now() };
+      list.push(h);
+      hlWrap(h);
+      getSelection().removeAllRanges();
+      const tip = app.querySelector('.tip'); if (tip) tip.remove();
+    }
+    list.sort((a, b2) => a.start - b2.start);
+    if (list.length) all[hlKey] = list; else delete all[hlKey];
+    hlSave(all);
+    hideBar();
+  });
+  app.addEventListener('click', e => {
+    const m = e.target.closest('mark.hl');
+    if (!m || !hlKey || !getSelection().isCollapsed) return;
+    hlActive = m.dataset.hl;
+    showBar(m.getBoundingClientRect(), true);
+  });
+  document.addEventListener('pointerdown', e => {
+    if (hlActive && !bar.contains(e.target) && !e.target.closest('mark.hl')) hideBar();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBar(); });
+
+  function renderHighlights(color) {
+    setNav('highlights');
+    const all = hlAll();
+    const keys = Object.keys(all).filter(k => (all[k] || []).some(h => !color || h.color === color));
+    const total = Object.values(all).reduce((n, l) => n + l.length, 0);
+    app.innerHTML = `<h1>আমার দাগ</h1>
+      <p class="muted">অধ্যায়, গল্প, কৌশল বা রিভিশন পাতায় যে লেখাগুলো রং দিয়ে দাগিয়েছেন, সব এক জায়গায়। পরীক্ষার আগে শুধু এগুলো দেখে নিন।</p>
+      ${total ? `<div class="chips"><a class="chip ${color ? '' : 'on'}" href="#/highlights">সব (${bn(total)})</a>${HL_COLORS.map(([c, name]) => {
+        const n = Object.values(all).reduce((s, l) => s + l.filter(h => h.color === c).length, 0);
+        return n ? `<a class="chip ${color === c ? 'on' : ''}" href="#/highlights/${c}"><span class="hl-dot hl-${c} sm"></span> ${name} (${bn(n)})</a>` : '';
+      }).join('')}</div>` : `<div class="box">এখনো কোনো দাগ দেননি। কোনো অধ্যায় খুলে লেখা সিলেক্ট করুন (ফোনে আঙুল চেপে ধরুন), তারপর রং বেছে নিন। <a href="#/">অধ্যায়ে যান</a></div>`}
+      ${keys.map(k => `<h2><a href="#/${esc(k)}" style="color:inherit;text-decoration:none">${esc(hlPageName(k))}</a></h2>
+        <div class="box"><ul class="hl-list">${all[k].filter(h => !color || h.color === color).map(h =>
+          `<li><span class="hl hl-${h.color}">${esc(h.text)}</span>
+            <span class="hl-acts"><a href="#/${esc(k)}" data-goto="${esc(h.id)}">দেখুন</a> · <a href="#" data-rm="${esc(k)}|${esc(h.id)}">মুছুন</a></span></li>`).join('')}</ul></div>`).join('')}`;
+    app.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', () => { hlScrollTo = a.dataset.goto; }));
+    app.querySelectorAll('[data-rm]').forEach(a => a.addEventListener('click', e => {
+      e.preventDefault();
+      const [k, id] = a.dataset.rm.split('|');
+      const cur = hlAll();
+      cur[k] = (cur[k] || []).filter(h => h.id !== id);
+      if (!cur[k].length) delete cur[k];
+      hlSave(cur);
+      renderHighlights(color);
+    }));
+    if (!hlScrollTo) window.scrollTo(0, 0);
+  }
+
   // ---------- router ----------
   function route() {
+    hideBar();
+    renderRoute();
+    hlApplyPage();
+  }
+  function renderRoute() {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
     const [page, ...rest] = h.split('/');
     const arg = rest.join('/');
@@ -529,6 +738,7 @@
       const [d, seed] = arg.split('/').map(Number);
       return d >= 1 && d <= 30 ? runDaily(d, seed || 0) : renderDailyHome();
     }
+    if (page === 'highlights') return renderHighlights(HL_COLORS.some(c => c[0] === arg) ? arg : null);
     if (page === 'search') return renderHome(arg);
     renderHome('');
   }
