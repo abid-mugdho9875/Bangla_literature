@@ -10,7 +10,7 @@ Bangladesh Bank preliminary exam. No build step: plain HTML, CSS and JavaScript.
 - **আজকের পড়া**: daily revision that follows the 30-day plan. Each day gives 20 quick MCQs: up to 10 from that day's chapter, up to 5 you got wrong before, and the rest from earlier days (or ছদ্মনাম/উপাধি/প্রথম quick facts). Scores are kept per day.
 - **গল্প (গল্পে মনে রাখা)**: one short story per chapter that weaves its writers, books, characters and years into a scene, with tap-to-reveal recall questions; also shown on each chapter page.
 - **কৌশল**: মনে রাখার কৌশল, short memory sentences for hard lists; also shown on each chapter page.
-- **দাগ (হাইলাইট)**: on chapter, story, কৌশল and রিভিশন pages, select any text with the mouse (or long-press on a phone) and pick red, yellow, green or blue. Tap a highlight to change its colour or delete it. The দাগ tab lists every highlight by page, with a colour filter and a link back to the spot. Saved in the browser (`bl:hl` in localStorage).
+- **দাগ (হাইলাইট)**: on chapter, story, কৌশল and রিভিশন pages, select any text with the mouse (or long-press on a phone) and pick red, yellow, green or blue. Tap a highlight to change its colour or delete it. The দাগ tab lists every highlight by page, with a colour filter and a link back to the spot. Marking the same text again in the same colour (tap it and pick the colour, or select it again) counts a repeat mistake: it shows ×২, ×৩ … and gets darker. ↺ resets one count; the দাগ tab sorts by count, has a বারবার ভুল filter and a two-tap সব গণনা রিসেট. Saved in the browser (`bl:hl` in localStorage).
 - Read progress, theme and best score are kept in the browser. Works offline after the first visit.
 
 ## Content
