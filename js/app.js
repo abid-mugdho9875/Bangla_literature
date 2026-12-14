@@ -579,6 +579,15 @@
       node.before(m);
       m.appendChild(node);
     }
+    hlPaint(h);
+  }
+  // Marking the same text again in the same colour counts one more mistake (×২, ×৩ …).
+  const hlClass = h => 'hl-' + h.color + ((h.count || 1) >= 4 ? ' hl-c4' : (h.count || 1) >= 2 ? ' hl-c' + h.count : '');
+  const hlBadge = h => (h.count || 1) > 1 ? `<span class="hl-n">×${bn(h.count)}</span>` : '';
+  function hlPaint(h) {
+    const ms = app.querySelectorAll(`mark.hl[data-hl="${h.id}"]`);
+    ms.forEach(m => { m.className = 'hl ' + hlClass(h); delete m.dataset.n; });
+    if (ms.length && (h.count || 1) > 1) ms[ms.length - 1].dataset.n = '×' + bn(h.count);
   }
   function hlUnwrap(id) {
     app.querySelectorAll(`mark.hl[data-hl="${id}"]`).forEach(m => m.replaceWith(...m.childNodes));
@@ -621,11 +630,17 @@
   bar.className = 'hl-bar';
   bar.hidden = true;
   bar.innerHTML = HL_COLORS.map(([c, name]) => `<button class="hl-dot hl-${c}" data-color="${c}" title="${name}" aria-label="${name} দাগ"></button>`).join('') +
+    '<span class="hl-info"></span>' +
+    '<button class="hl-reset" data-reset="1" title="গণনা রিসেট" aria-label="গণনা রিসেট">↺</button>' +
     '<button class="hl-del" data-del="1" title="দাগ মুছুন" aria-label="দাগ মুছুন">🗑</button>';
   document.body.appendChild(bar);
   function hideBar() { bar.hidden = true; hlActive = null; }
-  function showBar(rect, canDelete) {
-    bar.querySelector('.hl-del').hidden = !canDelete;
+  function showBar(rect, h) {
+    bar.querySelector('.hl-del').hidden = !h;
+    bar.querySelector('.hl-reset').hidden = !h || (h.count || 1) < 2;
+    const info = bar.querySelector('.hl-info');
+    info.hidden = !h;
+    if (h) info.textContent = ((h.count || 1) > 1 ? 'ভুল ×' + bn(h.count) + ' · ' : '') + 'আবার একই রং = +১';
     bar.hidden = false;
     const w = bar.offsetWidth;
     const left = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), document.documentElement.clientWidth - w - 8);
@@ -650,7 +665,7 @@
       if (end <= start) { bar.hidden = true; return; }
       hlSel = { start, end, text: full.slice(start, end) };
       hlActive = null;
-      showBar(r.getBoundingClientRect(), false);
+      showBar(r.getBoundingClientRect(), null);
     }, 120);
   });
   // Act on pointerdown so a tap on the bar works before the phone clears the selection.
@@ -664,12 +679,21 @@
     if (hlActive) {
       const h = list.find(x => x.id === hlActive);
       if (h && b.dataset.del) { list = list.filter(x => x !== h); hlUnwrap(h.id); }
-      else if (h) { h.color = b.dataset.color; app.querySelectorAll(`mark.hl[data-hl="${h.id}"]`).forEach(m => { m.className = 'hl hl-' + h.color; }); }
+      else if (h && b.dataset.reset) { h.count = 1; hlPaint(h); }
+      else if (h) {
+        h.count = h.color === b.dataset.color ? (h.count || 1) + 1 : (h.count || 1);
+        h.color = b.dataset.color;
+        h.at = Date.now();
+        hlPaint(h);
+      }
     } else if (hlSel && b.dataset.color) {
-      // A new highlight replaces any it overlaps.
-      list.filter(x => x.start < hlSel.end && x.end > hlSel.start).forEach(x => hlUnwrap(x.id));
-      list = list.filter(x => !(x.start < hlSel.end && x.end > hlSel.start));
-      const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...hlSel, color: b.dataset.color, at: Date.now() };
+      // A new highlight replaces any it overlaps; marking over the same colour again adds one to its count.
+      const over = list.filter(x => x.start < hlSel.end && x.end > hlSel.start);
+      const same = over.filter(x => x.color === b.dataset.color);
+      over.forEach(x => hlUnwrap(x.id));
+      list = list.filter(x => !over.includes(x));
+      const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...hlSel, color: b.dataset.color, at: Date.now(),
+        count: same.length ? Math.max(...same.map(x => x.count || 1)) + 1 : 1 };
       list.push(h);
       hlWrap(h);
       getSelection().removeAllRanges();
@@ -684,38 +708,65 @@
     const m = e.target.closest('mark.hl');
     if (!m || !hlKey || !getSelection().isCollapsed) return;
     hlActive = m.dataset.hl;
-    showBar(m.getBoundingClientRect(), true);
+    showBar(m.getBoundingClientRect(), hlList(hlKey).find(x => x.id === hlActive));
   });
   document.addEventListener('pointerdown', e => {
     if (hlActive && !bar.contains(e.target) && !e.target.closest('mark.hl')) hideBar();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBar(); });
 
-  function renderHighlights(color) {
+  function renderHighlights(filter) {
     setNav('highlights');
     const all = hlAll();
-    const keys = Object.keys(all).filter(k => (all[k] || []).some(h => !color || h.color === color));
-    const total = Object.values(all).reduce((n, l) => n + l.length, 0);
+    const cnt = h => h.count || 1;
+    const keep = h => !filter || (filter === 'again' ? cnt(h) > 1 : h.color === filter);
+    const flat = Object.keys(all).flatMap(k => all[k].map(h => ({ k, h })));
+    const total = flat.length;
+    const againN = flat.filter(x => cnt(x.h) > 1).length;
+    const item = (k, h, showPage) => `<li><span class="hl ${hlClass(h)}">${esc(h.text)}</span>${hlBadge(h)}
+      ${showPage ? `<span class="muted hl-pg">${esc(hlPageName(k))}</span>` : ''}
+      <span class="hl-acts"><a href="#/${esc(k)}" data-goto="${esc(h.id)}">দেখুন</a>
+      ${cnt(h) > 1 ? ` · <a href="#" data-reset="${esc(k)}|${esc(h.id)}">গণনা রিসেট</a>` : ''}
+      · <a href="#" data-rm="${esc(k)}|${esc(h.id)}">মুছুন</a></span></li>`;
+    // Pages ordered by their most-repeated mark; inside a page, most repeated first.
+    const keys = Object.keys(all).filter(k => all[k].some(keep))
+      .sort((a, b) => Math.max(...all[b].map(cnt)) - Math.max(...all[a].map(cnt)));
+    const byCount = list => list.slice().sort((a, b) => cnt(b) - cnt(a) || a.start - b.start);
     app.innerHTML = `<h1>আমার দাগ</h1>
-      <p class="muted">অধ্যায়, গল্প, কৌশল বা রিভিশন পাতায় যে লেখাগুলো রং দিয়ে দাগিয়েছেন, সব এক জায়গায়। পরীক্ষার আগে শুধু এগুলো দেখে নিন।</p>
-      ${total ? `<div class="chips"><a class="chip ${color ? '' : 'on'}" href="#/highlights">সব (${bn(total)})</a>${HL_COLORS.map(([c, name]) => {
-        const n = Object.values(all).reduce((s, l) => s + l.filter(h => h.color === c).length, 0);
-        return n ? `<a class="chip ${color === c ? 'on' : ''}" href="#/highlights/${c}"><span class="hl-dot hl-${c} sm"></span> ${name} (${bn(n)})</a>` : '';
-      }).join('')}</div>` : `<div class="box">এখনো কোনো দাগ দেননি। কোনো অধ্যায় খুলে লেখা সিলেক্ট করুন (ফোনে আঙুল চেপে ধরুন), তারপর রং বেছে নিন। <a href="#/">অধ্যায়ে যান</a></div>`}
-      ${keys.map(k => `<h2><a href="#/${esc(k)}" style="color:inherit;text-decoration:none">${esc(hlPageName(k))}</a></h2>
-        <div class="box"><ul class="hl-list">${all[k].filter(h => !color || h.color === color).map(h =>
-          `<li><span class="hl hl-${h.color}">${esc(h.text)}</span>
-            <span class="hl-acts"><a href="#/${esc(k)}" data-goto="${esc(h.id)}">দেখুন</a> · <a href="#" data-rm="${esc(k)}|${esc(h.id)}">মুছুন</a></span></li>`).join('')}</ul></div>`).join('')}`;
-    app.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', () => { hlScrollTo = a.dataset.goto; }));
-    app.querySelectorAll('[data-rm]').forEach(a => a.addEventListener('click', e => {
+      <p class="muted">অধ্যায়, গল্প, কৌশল বা রিভিশন পাতায় যে লেখাগুলো রং দিয়ে দাগিয়েছেন, সব এক জায়গায়। যেটা বারবার ভুল হয়, সেটায় আবার একই রং দিলে গণনা বাড়ে (×২, ×৩…), আর সবচেয়ে বেশি ভুলগুলো ওপরে থাকে।</p>
+      ${total ? `<div class="chips"><a class="chip ${filter ? '' : 'on'}" href="#/highlights">সব (${bn(total)})</a>
+        ${againN ? `<a class="chip ${filter === 'again' ? 'on' : ''}" href="#/highlights/again">🔁 বারবার ভুল (${bn(againN)})</a>` : ''}
+        ${HL_COLORS.map(([c, name]) => {
+          const n = flat.filter(x => x.h.color === c).length;
+          return n ? `<a class="chip ${filter === c ? 'on' : ''}" href="#/highlights/${c}"><span class="hl-dot hl-${c} sm"></span> ${name} (${bn(n)})</a>` : '';
+        }).join('')}</div>
+        ${againN ? `<div class="row"><button class="chip" id="resetAll">সব গণনা রিসেট করুন</button></div>` : ''}`
+        : `<div class="box">এখনো কোনো দাগ দেননি। কোনো অধ্যায় খুলে লেখা সিলেক্ট করুন (ফোনে আঙুল চেপে ধরুন), তারপর রং বেছে নিন। <a href="#/">অধ্যায়ে যান</a></div>`}
+      ${filter === 'again'
+        ? `<div class="box"><ul class="hl-list">${flat.filter(x => cnt(x.h) > 1).sort((a, b) => cnt(b.h) - cnt(a.h)).map(x => item(x.k, x.h, true)).join('')}</ul></div>`
+        : keys.map(k => `<h2><a href="#/${esc(k)}" style="color:inherit;text-decoration:none">${esc(hlPageName(k))}</a></h2>
+        <div class="box"><ul class="hl-list">${byCount(all[k].filter(keep)).map(h => item(k, h, false)).join('')}</ul></div>`).join('')}`;
+    const edit = (sel, fn) => app.querySelectorAll(sel).forEach(a => a.addEventListener('click', e => {
       e.preventDefault();
-      const [k, id] = a.dataset.rm.split('|');
+      const [k, id] = a.getAttribute(sel.slice(1, -1)).split('|');
       const cur = hlAll();
-      cur[k] = (cur[k] || []).filter(h => h.id !== id);
+      cur[k] = fn(cur[k] || [], id);
       if (!cur[k].length) delete cur[k];
       hlSave(cur);
-      renderHighlights(color);
+      renderHighlights(filter);
     }));
+    app.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', () => { hlScrollTo = a.dataset.goto; }));
+    edit('[data-rm]', (l, id) => l.filter(h => h.id !== id));
+    edit('[data-reset]', (l, id) => l.map(h => h.id === id ? { ...h, count: 1 } : h));
+    const ra = document.getElementById('resetAll');
+    if (ra) ra.onclick = () => {
+      // Two taps, so one stray tap does not wipe every count.
+      if (!ra.dataset.sure) { ra.dataset.sure = '1'; ra.textContent = 'নিশ্চিত? আবার চাপুন'; ra.classList.add('on'); return; }
+      const cur = hlAll();
+      Object.keys(cur).forEach(k => { cur[k] = cur[k].map(h => ({ ...h, count: 1 })); });
+      hlSave(cur);
+      renderHighlights(filter === 'again' ? null : filter);
+    };
     if (!hlScrollTo) window.scrollTo(0, 0);
   }
 
@@ -738,7 +789,7 @@
       const [d, seed] = arg.split('/').map(Number);
       return d >= 1 && d <= 30 ? runDaily(d, seed || 0) : renderDailyHome();
     }
-    if (page === 'highlights') return renderHighlights(HL_COLORS.some(c => c[0] === arg) ? arg : null);
+    if (page === 'highlights') return renderHighlights(arg === 'again' || HL_COLORS.some(c => c[0] === arg) ? arg : null);
     if (page === 'search') return renderHome(arg);
     renderHome('');
   }
