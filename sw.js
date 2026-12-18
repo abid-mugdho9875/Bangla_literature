@@ -1,6 +1,6 @@
 // Offline support. Network first (bypassing the browser's HTTP cache, so a new
 // version shows up as soon as it is published), cached copy only when offline.
-const VERSION = 5;
+const VERSION = 6;
 const CACHE = 'bangla-lit-v' + VERSION;
 const CORE = ['./', 'index.html', 'css/style.css?v=' + VERSION, 'js/app.js?v=' + VERSION,
   'content/chapters.json', 'content/revision.json', 'content/mnemonics.json', 'content/stories.json',

@@ -213,7 +213,9 @@
   // ---------- quiz ----------
   function renderQuizSetup(preset) {
     setNav('quiz');
-    const withQ = chapters.filter(c => (c.questions || []).length);
+    const books = factQuestions().filter(q => BOOKS.test(q.source));
+    const withQ = chapters.filter(c => (c.questions || []).length)
+      .concat(books.length ? [{ id: '__books', title: 'কার লেখা? (গ্রন্থ ও লেখক)', questions: books.map(q => ({ ...q, source: '' })) }] : []);
     if (!withQ.length) { app.innerHTML = '<h1>কুইজ</h1><p class="muted">এখনো কোনো প্রশ্ন যোগ হয়নি।</p>'; return; }
     const picked = new Set(preset ? [preset] : withQ.map(c => c.id));
     const best = store.get('best', null);
@@ -373,10 +375,11 @@
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
-  // Quick-fact MCQs built from "X: Y" lines of the ছদ্মনাম / উপাধি / প্রথম revision lists.
+  const BOOKS = /কার লেখা/;
+  // Quick-fact MCQs built from "X: Y" lines of the ছদ্মনাম / উপাধি / প্রথম / কার লেখা revision lists.
   function factQuestions() {
     const out = [];
-    revision.filter(s => /ছদ্মনাম|উপাধি|প্রথম/.test(s.title) && !/অধ্যায়ভিত্তিক|বিবি/.test(s.title)).forEach(sec => {
+    revision.filter(s => /ছদ্মনাম|উপাধি|প্রথম|কার লেখা/.test(s.title) && !/অধ্যায়ভিত্তিক|বিবি/.test(s.title)).forEach(sec => {
       const pairs = (sec.items || []).map(it => {
         const i = it.indexOf(':'); return i > 0 ? [it.slice(0, i).trim(), it.slice(i + 1).trim()] : null;
       }).filter(Boolean);
@@ -385,7 +388,7 @@
         if (others.length < 3) return;
         const r = rng(n * 7919 + k.length);
         const opts = seededShuffle([v, ...seededShuffle(others, r).slice(0, 3)], r);
-        out.push({ key: 'f:' + k, q: k + (sec.title === 'ছদ্মনাম' ? ' কার ছদ্মনাম?' : sec.title === 'উপাধি' ? ' কার উপাধি?' : ': কোনটি?'),
+        out.push({ key: 'f:' + k, q: BOOKS.test(sec.title) ? `‘${k}’ কার লেখা?` : k + (sec.title === 'ছদ্মনাম' ? ' কার ছদ্মনাম?' : sec.title === 'উপাধি' ? ' কার উপাধি?' : ': কোনটি?'),
           options: opts, answer: opts.indexOf(v), source: sec.title });
       });
     });
