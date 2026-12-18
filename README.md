@@ -6,7 +6,7 @@ Bangladesh Bank preliminary exam. No build step: plain HTML, CSS and JavaScript.
 - **অধ্যায়**: chapters grouped by era (প্রাচীন, মধ্যযুগ, আধুনিক, বাংলাদেশ, বিশেষ বিষয়), with notes, works, exam facts and practice MCQs.
 - **খোঁজ**: search across writers, books, characters, pen names and the revision lists.
 - **কুইজ**: pick chapters, timed MCQ practice with −0.25 negative marking.
-- **রিভিশন**: quick one-page lists (ছদ্মনাম, প্রথম, পত্রিকা …).
+- **রিভিশন**: quick one-page lists (ছদ্মনাম, প্রথম, পত্রিকা …), including **গ্রন্থ ও লেখক (কার লেখা?)**: important book–writer pairs. That list also becomes "কার লেখা?" MCQs in কুইজ (its own chip) and in আজকের পড়া.
 - **আজকের পড়া**: daily revision that follows the 30-day plan. Each day gives 20 quick MCQs: up to 10 from that day's chapter, up to 5 you got wrong before, and the rest from earlier days (or ছদ্মনাম/উপাধি/প্রথম quick facts). Scores are kept per day.
 - **গল্প (গল্পে মনে রাখা)**: one short story per chapter that weaves its writers, books, characters and years into a scene, with tap-to-reveal recall questions; also shown on each chapter page.
 - **কৌশল**: মনে রাখার কৌশল, short memory sentences for hard lists; also shown on each chapter page.
