@@ -211,8 +211,16 @@
   }
 
   // ---------- quiz ----------
+  // Which exam a question came from: bank-questions.json sets `exam`; chapter questions with a
+  // "BB …" source are Bangladesh Bank, the rest are practice questions.
+  const EXAMS = [['all', 'সব প্রশ্ন'], ['bb', 'বাংলাদেশ ব্যাংক'], ['combined', 'সমন্বিত/সরকারি ব্যাংক'], ['private', 'বেসরকারি ব্যাংক']];
+  const examOf = q => q.exam || (/^BB/.test(q.source || '') ? 'bb' : 'practice');
   function renderQuizSetup(preset) {
     setNav('quiz');
+    let exam = 'all';
+    if (preset && preset.startsWith('exam:')) { exam = preset.slice(5); preset = null; }
+    if (!EXAMS.some(e => e[0] === exam)) exam = 'all';
+    const inExam = c => (c.questions || []).filter(q => exam === 'all' || examOf(q) === exam);
     const books = factQuestions().filter(q => BOOKS.test(q.source));
     const withQ = chapters.filter(c => (c.questions || []).length)
       .concat(books.length ? [{ id: '__books', title: 'কার লেখা? (গ্রন্থ ও লেখক)', questions: books.map(q => ({ ...q, source: '' })) }] : []);
@@ -223,9 +231,11 @@
       <h1>কুইজ</h1>
       <p class="muted">প্রতি সঠিক উত্তরে ১, ভুলে −০.২৫। উত্তর না দিলে ০। পরীক্ষার মতো অনুশীলন করুন।</p>
       ${best ? `<p class="muted">আগের সেরা: ${bn(best.score)} / ${bn(best.total)}</p>` : ''}
+      <h3>কোন পরীক্ষার প্রশ্ন</h3>
+      <div class="chips" id="exams">${EXAMS.map(([k, name]) => `<button class="chip ${k === exam ? 'on' : ''}" data-exam="${k}">${name} (${bn(chapters.reduce((n, c) => n + (c.questions || []).filter(q => k === 'all' || examOf(q) === k).length, 0))})</button>`).join('')}</div>
       <h3>অধ্যায় বাছুন</h3>
       <div class="row"><button class="chip" id="all">সব</button><button class="chip" id="none">কোনোটি না</button></div>
-      <div class="chips" id="chips">${withQ.map(c => `<button class="chip ${picked.has(c.id) ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.title)} (${bn(c.questions.length)})</button>`).join('')}</div>
+      <div class="chips" id="chips">${withQ.map(c => `<button class="chip ${picked.has(c.id) ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.title)} (<span class="cn">${bn(inExam(c).length)}</span>)</button>`).join('')}</div>
       <div class="row">
         <label>প্রশ্ন সংখ্যা <input type="number" id="n" min="1" value="25" style="width:90px"></label>
         <label><input type="checkbox" id="timer" checked> সময় (প্রশ্নপ্রতি ৩৬ সেকেন্ড)</label>
@@ -233,9 +243,16 @@
       <div class="row"><button class="btn" id="start">শুরু করুন</button><span class="muted" id="avail"></span></div>`;
     const chips = document.getElementById('chips');
     const avail = () => {
-      const n = withQ.filter(c => picked.has(c.id)).reduce((s, c) => s + c.questions.length, 0);
+      const n = withQ.filter(c => picked.has(c.id)).reduce((s, c) => s + inExam(c).length, 0);
       document.getElementById('avail').textContent = `মোট ${bn(n)}টি প্রশ্ন আছে`;
     };
+    document.getElementById('exams').addEventListener('click', e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      exam = b.dataset.exam;
+      document.querySelectorAll('#exams .chip').forEach(x => x.classList.toggle('on', x === b));
+      chips.querySelectorAll('.chip').forEach(x => { x.querySelector('.cn').textContent = bn(inExam(withQ.find(c => c.id === x.dataset.id)).length); });
+      avail();
+    });
     chips.addEventListener('click', e => {
       const b = e.target.closest('.chip'); if (!b) return;
       picked.has(b.dataset.id) ? picked.delete(b.dataset.id) : picked.add(b.dataset.id);
@@ -245,7 +262,7 @@
     document.getElementById('none').onclick = () => { picked.clear(); chips.querySelectorAll('.chip').forEach(b => b.classList.remove('on')); avail(); };
     avail();
     document.getElementById('start').onclick = () => {
-      const pool = withQ.filter(c => picked.has(c.id)).flatMap(c => c.questions.map(q => ({ ...q, chapter: c.title })));
+      const pool = withQ.filter(c => picked.has(c.id)).flatMap(c => inExam(c).map(q => ({ ...q, chapter: c.title })));
       if (!pool.length) return;
       const n = Math.max(1, Math.min(pool.length, Number(document.getElementById('n').value) || 25));
       runQuiz(shuffle(pool).slice(0, n), document.getElementById('timer').checked);
@@ -395,7 +412,7 @@
     return out;
   }
   function allQuestions() {
-    return chapters.flatMap(c => (c.questions || []).map((q, i) => ({ ...q, key: c.id + '#' + i, chapter: c.title, day: c.day || 0 })));
+    return chapters.flatMap(c => (c.questions || []).map((q, i) => ({ ...q, key: q.id ? 'b:' + q.id : c.id + '#' + i, chapter: c.title, day: c.day || 0 })));
   }
   function planStart() { return store.get('planStart', null); }
   function todayNum() {
@@ -414,6 +431,8 @@
     const take = (list, n) => { for (const q of list) { if (picked.length >= DAILY_N || n <= 0) break; if (!seen.has(q.key)) { seen.add(q.key); picked.push(q); n--; } } };
     take(seededShuffle(today, rand), 10);
     take(seededShuffle(all.filter(q => wrong.includes(q.key) && q.day <= day), rand), 5);
+    // A few সমন্বিত/বেসরকারি ব্যাংকের প্রশ্ন from chapters read so far.
+    take(seededShuffle(all.filter(q => q.exam && q.day <= day), rand), 3);
     take(seededShuffle(covered, rand), DAILY_N);
     if (day >= 26) take(seededShuffle(all, rand), DAILY_N);
     take(seededShuffle(factQuestions(), rand), DAILY_N);
@@ -488,8 +507,279 @@
     window.scrollTo(0, 0);
   }
 
+  // ---------- other bank exams ----------
+  // content/bank-questions.json: past literature MCQs from সমন্বিত and বেসরকারি ব্যাংক exams, each
+  // tagged with its chapter, so they show on chapter pages, in the quiz and in the daily set.
+  const bankLoad = fetch('content/bank-questions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
+  function addBankQuestions(list) {
+    (Array.isArray(list) ? list : []).forEach(q => {
+      const c = byId(q.chapter);
+      if (c) (c.questions = c.questions || []).push(q);
+    });
+  }
+
+  // ---------- highlighter ----------
+  // Select text with the mouse (or long-press on a phone) on a chapter, story, কৌশল or
+  // রিভিশন page and pick a colour. Highlights are kept in localStorage under 'hl', keyed by
+  // page, as character offsets into the page's readable text plus the text itself, so they
+  // can be found again even if the content around them changes a little.
+  const HL_COLORS = [['red', 'লাল'], ['yellow', 'হলুদ'], ['green', 'সবুজ'], ['blue', 'নীল']];
+  const HL_SKIP = 'button, input, textarea, select, a.card, .pager, .chips, .no-hl';
+  let hlKey = null, hlSel = null, hlActive = null, hlScrollTo = null;
+  const hlAll = () => store.get('hl', {});
+  const hlSave = all => store.set('hl', all);
+  const hlList = key => (hlAll()[key] || []);
+
+  function hlPageKey() {
+    const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+    const [page, ...rest] = h.split('/');
+    const arg = rest.join('/');
+    if (page === 'c' && byId(arg)) return 'c/' + arg;
+    if (page === 'stories' && arg && stories.some(t => t.id === arg)) return 'stories/' + arg;
+    if (page === 'revision' || page === 'tricks') return page;
+    return null;
+  }
+  function hlPageName(key) {
+    const [page, ...rest] = key.split('/');
+    const arg = rest.join('/');
+    if (page === 'c') return (byId(arg) || {}).title || arg;
+    if (page === 'stories') { const t = stories.find(x => x.id === arg); return t ? 'গল্প: ' + t.title : arg; }
+    return page === 'revision' ? 'দ্রুত রিভিশন' : 'মনে রাখার কৌশল';
+  }
+  function hlNodes() {
+    const out = [];
+    const w = document.createTreeWalker(app, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => n.parentElement.closest(HL_SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    for (let n; (n = w.nextNode());) out.push(n);
+    return out;
+  }
+  // Character offset of a DOM boundary point within the readable text.
+  function hlPos(node, off, nodes) {
+    const p = document.createRange();
+    p.setStart(node, off);
+    let acc = 0;
+    for (const t of nodes) {
+      if (t === node) return acc + off;
+      if (p.comparePoint(t, t.length) <= 0) acc += t.length; else break;
+    }
+    return acc;
+  }
+  function hlWrap(h) {
+    let acc = 0;
+    for (const t of hlNodes()) {
+      const a = acc, b = acc + t.length;
+      acc = b;
+      if (b <= h.start || a >= h.end || !t.data.trim()) continue;
+      const s = Math.max(0, h.start - a), e = Math.min(t.length, h.end - a);
+      if (e <= s) continue;
+      let node = t;
+      if (s > 0) node = node.splitText(s);
+      if (e - s < node.length) node.splitText(e - s);
+      const m = document.createElement('mark');
+      m.className = 'hl hl-' + h.color;
+      m.dataset.hl = h.id;
+      node.before(m);
+      m.appendChild(node);
+    }
+    hlPaint(h);
+  }
+  // Marking the same text again in the same colour counts one more mistake (×২, ×৩ …).
+  const hlClass = h => 'hl-' + h.color + ((h.count || 1) >= 4 ? ' hl-c4' : (h.count || 1) >= 2 ? ' hl-c' + h.count : '');
+  const hlBadge = h => (h.count || 1) > 1 ? `<span class="hl-n">×${bn(h.count)}</span>` : '';
+  function hlPaint(h) {
+    const ms = app.querySelectorAll(`mark.hl[data-hl="${h.id}"]`);
+    ms.forEach(m => { m.className = 'hl ' + hlClass(h); delete m.dataset.n; });
+    if (ms.length && (h.count || 1) > 1) ms[ms.length - 1].dataset.n = '×' + bn(h.count);
+  }
+  function hlUnwrap(id) {
+    app.querySelectorAll(`mark.hl[data-hl="${id}"]`).forEach(m => m.replaceWith(...m.childNodes));
+    app.normalize();
+  }
+  function hlApplyPage() {
+    hlKey = hlPageKey();
+    if (!hlKey) return;
+    const list = hlList(hlKey);
+    if (!list.length && !Object.keys(hlAll()).length) {
+      const tip = document.createElement('p');
+      tip.className = 'tip no-hl';
+      tip.textContent = '🖍️ টিপস: যেকোনো লেখা মাউস দিয়ে টেনে (ফোনে আঙুল চেপে ধরে) সিলেক্ট করুন, তারপর লাল, হলুদ, সবুজ বা নীল রং বেছে দাগ দিন। দাগ দেওয়া লেখায় চাপ দিলে রং বদলানো বা মোছা যায়।';
+      app.prepend(tip);
+    }
+    if (!list.length) return;
+    const full = hlNodes().map(t => t.data).join('');
+    let moved = false;
+    list.forEach(h => {
+      if (full.slice(h.start, h.end) !== h.text) {
+        // Content changed: find the same text nearest to where it used to be.
+        let best = -1;
+        for (let i = full.indexOf(h.text); i >= 0; i = full.indexOf(h.text, i + 1)) {
+          if (best < 0 || Math.abs(i - h.start) < Math.abs(best - h.start)) best = i;
+        }
+        h.lost = best < 0;
+        if (best >= 0) { h.start = best; h.end = best + h.text.length; moved = true; }
+      } else h.lost = false;
+      if (!h.lost) hlWrap(h);
+    });
+    if (moved) { const all = hlAll(); all[hlKey] = list; hlSave(all); }
+    if (hlScrollTo) {
+      const m = app.querySelector(`mark.hl[data-hl="${hlScrollTo}"]`);
+      hlScrollTo = null;
+      if (m) m.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  const bar = document.createElement('div');
+  bar.className = 'hl-bar';
+  bar.hidden = true;
+  bar.innerHTML = HL_COLORS.map(([c, name]) => `<button class="hl-dot hl-${c}" data-color="${c}" title="${name}" aria-label="${name} দাগ"></button>`).join('') +
+    '<span class="hl-info"></span>' +
+    '<button class="hl-reset" data-reset="1" title="গণনা রিসেট" aria-label="গণনা রিসেট">↺</button>' +
+    '<button class="hl-del" data-del="1" title="দাগ মুছুন" aria-label="দাগ মুছুন">🗑</button>';
+  document.body.appendChild(bar);
+  function hideBar() { bar.hidden = true; hlActive = null; }
+  function showBar(rect, h) {
+    bar.querySelector('.hl-del').hidden = !h;
+    bar.querySelector('.hl-reset').hidden = !h || (h.count || 1) < 2;
+    const info = bar.querySelector('.hl-info');
+    info.hidden = !h;
+    if (h) info.textContent = ((h.count || 1) > 1 ? 'ভুল ×' + bn(h.count) + ' · ' : '') + 'আবার একই রং = +১';
+    bar.hidden = false;
+    const w = bar.offsetWidth;
+    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), document.documentElement.clientWidth - w - 8);
+    // Below the selection, so it does not cover the phone's own copy menu above it.
+    bar.style.left = (left + scrollX) + 'px';
+    bar.style.top = (rect.bottom + scrollY + 10) + 'px';
+  }
+  let selTimer = null;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(() => {
+      if (!hlKey) return;
+      const s = getSelection();
+      if (!s.rangeCount || s.isCollapsed) { if (!hlActive) bar.hidden = true; return; }
+      const r = s.getRangeAt(0);
+      if (!app.contains(r.commonAncestorContainer)) { bar.hidden = true; return; }
+      const nodes = hlNodes();
+      const full = nodes.map(t => t.data).join('');
+      let start = hlPos(r.startContainer, r.startOffset, nodes), end = hlPos(r.endContainer, r.endOffset, nodes);
+      while (start < end && /\s/.test(full[start])) start++;
+      while (end > start && /\s/.test(full[end - 1])) end--;
+      if (end <= start) { bar.hidden = true; return; }
+      hlSel = { start, end, text: full.slice(start, end) };
+      hlActive = null;
+      showBar(r.getBoundingClientRect(), null);
+    }, 120);
+  });
+  // Act on pointerdown so a tap on the bar works before the phone clears the selection.
+  ['mousedown', 'touchstart'].forEach(ev => bar.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+  bar.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button');
+    if (!b || !hlKey) return;
+    e.preventDefault();
+    const all = hlAll();
+    let list = all[hlKey] || [];
+    if (hlActive) {
+      const h = list.find(x => x.id === hlActive);
+      if (h && b.dataset.del) { list = list.filter(x => x !== h); hlUnwrap(h.id); }
+      else if (h && b.dataset.reset) { h.count = 1; hlPaint(h); }
+      else if (h) {
+        h.count = h.color === b.dataset.color ? (h.count || 1) + 1 : (h.count || 1);
+        h.color = b.dataset.color;
+        h.at = Date.now();
+        hlPaint(h);
+      }
+    } else if (hlSel && b.dataset.color) {
+      // A new highlight replaces any it overlaps; marking over the same colour again adds one to its count.
+      const over = list.filter(x => x.start < hlSel.end && x.end > hlSel.start);
+      const same = over.filter(x => x.color === b.dataset.color);
+      over.forEach(x => hlUnwrap(x.id));
+      list = list.filter(x => !over.includes(x));
+      const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...hlSel, color: b.dataset.color, at: Date.now(),
+        count: same.length ? Math.max(...same.map(x => x.count || 1)) + 1 : 1 };
+      list.push(h);
+      hlWrap(h);
+      getSelection().removeAllRanges();
+      const tip = app.querySelector('.tip'); if (tip) tip.remove();
+    }
+    list.sort((a, b2) => a.start - b2.start);
+    if (list.length) all[hlKey] = list; else delete all[hlKey];
+    hlSave(all);
+    hideBar();
+  });
+  app.addEventListener('click', e => {
+    const m = e.target.closest('mark.hl');
+    if (!m || !hlKey || !getSelection().isCollapsed) return;
+    hlActive = m.dataset.hl;
+    showBar(m.getBoundingClientRect(), hlList(hlKey).find(x => x.id === hlActive));
+  });
+  document.addEventListener('pointerdown', e => {
+    if (hlActive && !bar.contains(e.target) && !e.target.closest('mark.hl')) hideBar();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBar(); });
+
+  function renderHighlights(filter) {
+    setNav('highlights');
+    const all = hlAll();
+    const cnt = h => h.count || 1;
+    const keep = h => !filter || (filter === 'again' ? cnt(h) > 1 : h.color === filter);
+    const flat = Object.keys(all).flatMap(k => all[k].map(h => ({ k, h })));
+    const total = flat.length;
+    const againN = flat.filter(x => cnt(x.h) > 1).length;
+    const item = (k, h, showPage) => `<li><span class="hl ${hlClass(h)}">${esc(h.text)}</span>${hlBadge(h)}
+      ${showPage ? `<span class="muted hl-pg">${esc(hlPageName(k))}</span>` : ''}
+      <span class="hl-acts"><a href="#/${esc(k)}" data-goto="${esc(h.id)}">দেখুন</a>
+      ${cnt(h) > 1 ? ` · <a href="#" data-reset="${esc(k)}|${esc(h.id)}">গণনা রিসেট</a>` : ''}
+      · <a href="#" data-rm="${esc(k)}|${esc(h.id)}">মুছুন</a></span></li>`;
+    // Pages ordered by their most-repeated mark; inside a page, most repeated first.
+    const keys = Object.keys(all).filter(k => all[k].some(keep))
+      .sort((a, b) => Math.max(...all[b].map(cnt)) - Math.max(...all[a].map(cnt)));
+    const byCount = list => list.slice().sort((a, b) => cnt(b) - cnt(a) || a.start - b.start);
+    app.innerHTML = `<h1>আমার দাগ</h1>
+      <p class="muted">অধ্যায়, গল্প, কৌশল বা রিভিশন পাতায় যে লেখাগুলো রং দিয়ে দাগিয়েছেন, সব এক জায়গায়। যেটা বারবার ভুল হয়, সেটায় আবার একই রং দিলে গণনা বাড়ে (×২, ×৩…), আর সবচেয়ে বেশি ভুলগুলো ওপরে থাকে।</p>
+      ${total ? `<div class="chips"><a class="chip ${filter ? '' : 'on'}" href="#/highlights">সব (${bn(total)})</a>
+        ${againN ? `<a class="chip ${filter === 'again' ? 'on' : ''}" href="#/highlights/again">🔁 বারবার ভুল (${bn(againN)})</a>` : ''}
+        ${HL_COLORS.map(([c, name]) => {
+          const n = flat.filter(x => x.h.color === c).length;
+          return n ? `<a class="chip ${filter === c ? 'on' : ''}" href="#/highlights/${c}"><span class="hl-dot hl-${c} sm"></span> ${name} (${bn(n)})</a>` : '';
+        }).join('')}</div>
+        ${againN ? `<div class="row"><button class="chip" id="resetAll">সব গণনা রিসেট করুন</button></div>` : ''}`
+        : `<div class="box">এখনো কোনো দাগ দেননি। কোনো অধ্যায় খুলে লেখা সিলেক্ট করুন (ফোনে আঙুল চেপে ধরুন), তারপর রং বেছে নিন। <a href="#/">অধ্যায়ে যান</a></div>`}
+      ${filter === 'again'
+        ? `<div class="box"><ul class="hl-list">${flat.filter(x => cnt(x.h) > 1).sort((a, b) => cnt(b.h) - cnt(a.h)).map(x => item(x.k, x.h, true)).join('')}</ul></div>`
+        : keys.map(k => `<h2><a href="#/${esc(k)}" style="color:inherit;text-decoration:none">${esc(hlPageName(k))}</a></h2>
+        <div class="box"><ul class="hl-list">${byCount(all[k].filter(keep)).map(h => item(k, h, false)).join('')}</ul></div>`).join('')}`;
+    const edit = (sel, fn) => app.querySelectorAll(sel).forEach(a => a.addEventListener('click', e => {
+      e.preventDefault();
+      const [k, id] = a.getAttribute(sel.slice(1, -1)).split('|');
+      const cur = hlAll();
+      cur[k] = fn(cur[k] || [], id);
+      if (!cur[k].length) delete cur[k];
+      hlSave(cur);
+      renderHighlights(filter);
+    }));
+    app.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', () => { hlScrollTo = a.dataset.goto; }));
+    edit('[data-rm]', (l, id) => l.filter(h => h.id !== id));
+    edit('[data-reset]', (l, id) => l.map(h => h.id === id ? { ...h, count: 1 } : h));
+    const ra = document.getElementById('resetAll');
+    if (ra) ra.onclick = () => {
+      // Two taps, so one stray tap does not wipe every count.
+      if (!ra.dataset.sure) { ra.dataset.sure = '1'; ra.textContent = 'নিশ্চিত? আবার চাপুন'; ra.classList.add('on'); return; }
+      const cur = hlAll();
+      Object.keys(cur).forEach(k => { cur[k] = cur[k].map(h => ({ ...h, count: 1 })); });
+      hlSave(cur);
+      renderHighlights(filter === 'again' ? null : filter);
+    };
+    if (!hlScrollTo) window.scrollTo(0, 0);
+  }
+
   // ---------- router ----------
   function route() {
+    hideBar();
+    renderRoute();
+    hlApplyPage();
+  }
+  function renderRoute() {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
     const [page, ...rest] = h.split('/');
     const arg = rest.join('/');
@@ -502,6 +792,7 @@
       const [d, seed] = arg.split('/').map(Number);
       return d >= 1 && d <= 30 ? runDaily(d, seed || 0) : renderDailyHome();
     }
+    if (page === 'highlights') return renderHighlights(arg === 'again' || HL_COLORS.some(c => c[0] === arg) ? arg : null);
     if (page === 'search') return renderHome(arg);
     renderHome('');
   }
@@ -522,8 +813,7 @@
     stories = Array.isArray(st) ? st : [];
     chapters = Array.isArray(c) ? c : (c.chapters || []);
     revision = Array.isArray(r) ? r : (r.sections || []);
-    window.addEventListener('hashchange', route);
-    route();
+    bankLoad.then(b => { addBankQuestions(b); window.addEventListener('hashchange', route); route(); });
   });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     // Check for a new version on every visit; when a new worker takes over, reload once
